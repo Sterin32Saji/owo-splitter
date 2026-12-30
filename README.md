@@ -15,20 +15,41 @@ Nothing is uploaded. There is no account, no advertising and no tracking.
 
 ## Install
 
-Get the file for your system from the [download page](https://sterin32saji.github.io/owo-splitter/): Mac (Apple chips, macOS 12 or newer), Windows 10 or newer (64 bit), Linux (x64).
+Get the installer for your system from the [download page](https://sterin32saji.github.io/owo-splitter/):
+
+| | File | Needs |
+|---|---|---|
+| **Mac** | `.dmg`: open it, drag OWO Splitter into Applications | Apple chip (M1 or newer), macOS 12 or newer |
+| **Windows** | `-setup.exe` | Windows 10 or newer, 64 bit |
+| **Linux** | `.deb` (`sudo apt install ./OWO-Splitter-….deb`), or the `.tar.gz` | x64; Ubuntu 22.04, Debian 12, Mint 21 or newer |
 
 The app is not signed with a paid certificate yet, so the system warns at the first start:
-- **Mac:** open it once, then System Settings → Privacy & Security → *Open Anyway*.
+- **Mac:** open it once, press *Done*, then System Settings → Privacy & Security → *Open Anyway*.
 - **Windows:** *More info* → *Run anyway*. If the firewall asks, allow private networks, or your phone cannot connect.
 
 A graphics chip makes it much faster (Metal on a Mac, Vulkan on Windows and Linux). Without one it still works, slowly.
-The first use fetches the trained models, once: 436 MB for High quality, 1.4 GB in all for Studio.
+Windows and Linux are new and have had little testing: please [say what does not work](https://github.com/Sterin32Saji/owo-splitter/issues).
 
-## Connect your phone
+## Use it
+
+1. **Fetch the model, once.** Choose *High quality* and press *Fetch* (436 MB; 1.4 GB in all for *Studio*). Afterwards it works offline.
+2. **Drop a song** onto the window: MP3, WAV or FLAC, on a Mac also M4A and AIFF, up to half an hour. The work can be paused.
+3. **Listen:** the song, the karaoke or the voice alone, or your own mix of both. *L* marks the beginning and the end of a part to repeat.
+4. **Save** the karaoke, the voice or your mix as WAV, 24 bit.
+
+Start with *High quality*: it is right for most songs. *Studio* takes about five times as long and was only a little better in our small test.
+
+## Use it with your phone
+
+You need [AP-OWO](https://ap-owo.sterin.dev/) 2.11.0 on Android, 1.6.0 on iPhone, or newer.
 
 1. Phone and computer in the same Wi-Fi, this app open.
-2. In AP-OWO: a song → Karaoke → High quality or Studio.
-3. Type the address and the six digits this app shows. Afterwards the phone is known, until you press *Forget*.
+2. In AP-OWO: *Karaoke* → a song → *Take the singer out* → *High quality* or *Studio* → *Connect your computer* → *Find my computer*.
+3. Type the six digits this app shows. Afterwards the phone is known, until you press *Forget*.
+4. The phone may be put away meanwhile; keep this app open. The song is fetched when AP-OWO is opened again.
+
+**Not found?** A guest network or a VPN often keeps devices apart. Windows: allow private networks in the firewall. iPhone: Settings → Privacy &
+Security → Local Network → AP-OWO. Or tap *Type the address instead* and type the address this app shows.
 
 The digits are never sent: both sides prove to each other that they know them (SRP-6a), and every message after that is proven (HMAC-SHA256).
 The song itself is protected against changes, not hidden from others in the same Wi-Fi. A phone can hand over a song and take its two halves
