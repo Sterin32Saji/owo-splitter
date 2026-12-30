@@ -94,13 +94,13 @@ inline std::vector<float> blend(std::vector<Heard>& h, Report& r) {
     const int64_t n = (int64_t)len / 2, frames = (n + N) / H + 1;
     // One frame: for each model left and right (K × 2 × F), and how far each is from what the others say (K × F).
     // (Comparing them in pairs instead was tried: worse, two that err alike then win.)
-    struct Frame { std::vector<cpx> s; std::vector<float> far; };
+    struct Frame { std::vector<cpx> s; std::vector<float> off; };
     std::deque<Frame> q;
     double all = 1e-12, unsure = 0;
     std::vector<cpx> x(N), y(N);
     float total = 0; for (auto& m : h) total += m.trust;
     const auto take = [&](int64_t t) {
-      Frame f; f.s.resize(K * 2 * F); f.far.assign(K * F, 0.f);
+      Frame f; f.s.resize(K * 2 * F); f.off.assign(K * F, 0.f);
       if (t < frames) {
         for (size_t k = 0; k < K; k++) {
           for (int i = 0; i < N; i++) { const int64_t j = t * H - N + i; x[(size_t)i] = j >= 0 && j < n ? cpx(h[k].voice[(size_t)j * 2] * win[(size_t)i], h[k].voice[(size_t)j * 2 + 1] * win[(size_t)i]) : cpx(0, 0); }
@@ -109,7 +109,7 @@ inline std::vector<float> blend(std::vector<Heard>& h, Report& r) {
         }
         for (int b = 0; b < F; b++) for (size_t k = 0; k < K; k++) for (int c = 0; c < 2; c++) {
           cpx o(0, 0); for (size_t j = 0; j < K; j++) if (j != k) o += f.s[(j * 2 + c) * F + b] * h[j].trust;
-          f.far[k * F + b] += std::norm(f.s[(k * 2 + c) * F + b] - o / (total - h[k].trust));
+          f.off[k * F + b] += std::norm(f.s[(k * 2 + c) * F + b] - o / (total - h[k].trust));
         }
       }
       return f;
@@ -121,7 +121,7 @@ inline std::vector<float> blend(std::vector<Heard>& h, Report& r) {
       // Looked at with its neighbours in time and pitch: a single spot says little.
       for (size_t k = 0; k < K; k++) {
         std::vector<float> run(F, 0.f);
-        for (auto& f : q) for (int b = 0; b < F; b++) run[(size_t)b] += f.far[k * F + b];
+        for (auto& f : q) for (int b = 0; b < F; b++) run[(size_t)b] += f.off[k * F + b];
         for (int b = 0; b < F; b++) { float s = 0; for (int j = std::max(0, b - 2); j <= std::min(F - 1, b + 2); j++) s += run[(size_t)j]; d[k * F + b] = s / 25; }
       }
       const Frame& f = q[2];
