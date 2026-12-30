@@ -1,7 +1,7 @@
 // owo-split: one song in, the voice (and the music) out, with one or several models. The app starts it as a program of its own, so
 // that a graphics driver that falls over takes this down and not the app, and stopping is simply ending it.
 //
-//   owo-split --lib <libstems> --in song.wav --voice voice.wav [--music music.wav] --model name:trust:file.gguf [--model …]
+//   owo-split --lib <libstems> --in song.wav --voice voice.wav [--music music.wav] [--halves both.owovoc] --model name:trust:file.gguf [--model …]
 //             [--overlap 0.5] [--shifts 0] [--cpu]        separates
 //   owo-split --decode song.mp3 --out song.wav            WAV, FLAC and MP3 made into a WAV of floats
 //   owo-split --compare truth.wav --in got.wav            how near [got] is to the truth, in dB
@@ -16,6 +16,7 @@
 #include "../../third_party/miniaudio.h"
 #include "../../third_party/libstems_v1.h"
 #include "blend.h"
+#include "small.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -65,12 +66,15 @@ static Song readSong(const std::string& p) {
   for (auto& v : s.x) if (!std::isfinite(v)) v = 0;
   return s;
 }
-static void writeSong(const std::string& p, const Vec& x, int rate) {
+static FILE* toWrite(const std::string& p) {
 #ifdef _WIN32
-  FILE* f = _wfopen(wide(p).c_str(), L"wb");
+  return _wfopen(wide(p).c_str(), L"wb");
 #else
-  FILE* f = fopen(p.c_str(), "wb");
+  return fopen(p.c_str(), "wb");
 #endif
+}
+static void writeSong(const std::string& p, const Vec& x, int rate) {
+  FILE* f = toWrite(p);
   if (!f) throw std::runtime_error("cannot write there");
   uint8_t h[44]; const uint32_t n = (uint32_t)(x.size() * 4), r = (uint32_t)rate;
   const auto u32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = (uint8_t)(v >> (8 * i)); };
@@ -78,6 +82,31 @@ static void writeSong(const std::string& p, const Vec& x, int rate) {
   memcpy(h, "RIFF", 4); u32(4, 36 + n); memcpy(h + 8, "WAVEfmt ", 8); u32(16, 16); u16(20, 3); u16(22, 2); u32(24, r); u32(28, r * 8); u16(32, 8); u16(34, 32); memcpy(h + 36, "data", 4); u32(40, n);
   const bool ok = fwrite(h, 1, 44, f) == 44 && fwrite(x.data(), 4, x.size(), f) == x.size();
   if (fclose(f) != 0 || !ok) throw std::runtime_error("no room left on the disk");
+}
+
+// Voice and music for the phone, at the 48 kHz it plays everything in. Brought there with the same converter as the phone's own, so that
+// the halves lie exactly over the song.
+static void writeHalves(const std::string& p, const Vec& voice, const Vec& song, int rate) {
+  SmallWriter w;
+  if (!w.open(toWrite(p))) throw std::runtime_error("cannot write there");
+  ma_data_converter_config c = ma_data_converter_config_init(ma_format_f32, ma_format_f32, 4, 4, (ma_uint32)rate, 48000);
+  c.resampling.algorithm = ma_resample_algorithm_linear; c.resampling.linear.lpfOrder = MA_MAX_FILTER_ORDER;
+  ma_data_converter k;
+  if (ma_data_converter_init(&c, nullptr, &k) != MA_SUCCESS) throw std::runtime_error("not enough memory");
+  const size_t n = song.size() / 2; Vec four(4096 * 4), out(4096 * 4 * 8);
+  bool ok = true;
+  for (size_t at = 0; at < n && ok;) {
+    const size_t m = std::min<size_t>(4096, n - at);
+    for (size_t i = 0; i < m; i++) for (size_t s = 0; s < 2; s++) { four[i * 4 + s] = voice[(at + i) * 2 + s]; four[i * 4 + 2 + s] = song[(at + i) * 2 + s] - voice[(at + i) * 2 + s]; }
+    for (size_t used = 0; used < m && ok;) {
+      ma_uint64 in = m - used, made = out.size() / 4;
+      if (ma_data_converter_process_pcm_frames(&k, four.data() + used * 4, &in, out.data(), &made) != MA_SUCCESS || (!in && !made)) { ok = false; break; }
+      ok = w.add(out.data(), (int64_t)made); used += (size_t)in;
+    }
+    at += m;
+  }
+  ma_data_converter_uninit(&k, nullptr);
+  if (!w.close() || !ok) throw std::runtime_error("no room left on the disk");
 }
 
 struct Model { std::string name, file; float trust = 1; };
@@ -124,11 +153,11 @@ static Vec voiceOf(const stems_api_v1* api, const Model& m, const Song& s, float
 }
 
 static int run(const std::vector<std::string>& a) {
-  std::string lib, in, voice, music, decode, out, truth;
+  std::string lib, in, voice, music, halves, decode, out, truth;
   std::vector<Model> models; float overlap = -1; int shifts = 0; bool cpu = false;
   for (size_t i = 0; i < a.size(); i++) {
     const auto next = [&] { if (++i >= a.size()) throw std::runtime_error("something is missing after " + a[i - 1]); return a[i]; };
-    if (a[i] == "--lib") lib = next(); else if (a[i] == "--in") in = next(); else if (a[i] == "--voice") voice = next(); else if (a[i] == "--music") music = next();
+    if (a[i] == "--lib") lib = next(); else if (a[i] == "--in") in = next(); else if (a[i] == "--voice") voice = next(); else if (a[i] == "--music") music = next(); else if (a[i] == "--halves") halves = next();
     else if (a[i] == "--decode") decode = next(); else if (a[i] == "--out") out = next(); else if (a[i] == "--compare") truth = next();
     else if (a[i] == "--overlap") overlap = (float)atof(next().c_str()); else if (a[i] == "--shifts") shifts = std::max(0, std::min(8, atoi(next().c_str()))); else if (a[i] == "--cpu") cpu = true;
     else if (a[i] == "--model") { const auto m = next(); const auto p = m.find(':'), q = m.find(':', p + 1); if (p == std::string::npos || q == std::string::npos) throw std::runtime_error("--model name:trust:file"); models.push_back({m.substr(0, p), m.substr(q + 1), (float)atof(m.substr(p + 1, q - p - 1).c_str())}); }
@@ -150,6 +179,7 @@ static int run(const std::vector<std::string>& a) {
   giveBack(v, s.x, s.rate, r);
   writeSong(voice, v, s.rate);
   if (!music.empty()) { Vec m(s.x.size()); for (size_t i = 0; i < m.size(); i++) m[i] = s.x[i] - v[i]; writeSong(music, m, s.rate); }
+  if (!halves.empty()) writeHalves(halves, v, s.x, s.rate);
   std::string agree;
   for (size_t k = 0; k < h.size(); k++) agree += (k ? "," : "") + ("{\"name\":" + quoted(h[k].name)) + ",\"db\":" + std::to_string(r.agree[k]) + "}";
   say("{\"done\":true,\"seconds\":" + std::to_string((double)s.x.size() / 2 / s.rate) + ",\"took\":" + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) +
