@@ -143,7 +143,6 @@ class Splitter extends ChangeNotifier {
       final p = j._p = await Process.start(engine.program, [
         '--lib', engine.library, '--in', j.song, '--voice', j.voice, '--music', j.music, '--halves', j.halves, //
         for (final m in j.mode.models) ...['--model', '${m.name}:${m.trust}:${models.fileOf(m).path}'],
-        if (j.mode == Mode.studio) ...['--shifts', '1'],
       ]);
       if (j.over) p.kill(ProcessSignal.sigkill);
       unawaited(p.stderr.drain<void>());

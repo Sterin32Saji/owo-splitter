@@ -43,6 +43,8 @@ always add up to the song.
 The numbers the app shows say how much the models agree. They do not say how good it sounds: without the original tracks nobody can measure
 that. A song that is hard for all of them can still leave traces of the voice.
 
+Measured results, also where Studio is *not* better, are in [docs/QUALITY.md](docs/QUALITY.md).
+
 ## Build it yourself
 
 ```

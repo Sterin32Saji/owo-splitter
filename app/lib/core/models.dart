@@ -49,13 +49,13 @@ const demucs = VoiceModel(
     repo: 'thepatch/htdemucs-GGUF',
     bytes: 420284832,
     sum: 'a3eb551fbdcd55f8f01a43984445e1675398b56d7fba3cba84f0b669c3da228a',
-    trust: 0.7,
+    trust: 0.3, // clearly weaker in docs/QUALITY.md: a third opinion, not an equal one
     open: false,
     licence: 'The program is MIT. For the trained model its maker wrote that the licence is not clear, because part of the music it learned from was meant for research.');
 
 enum Mode {
   high('High quality', 'One strong model. Right for most songs.', [melBand]),
-  studio('Studio', 'Several models listen to the same song. Where they agree they are believed, where one errs the others correct it. Takes longer.', [melBand, bsRoformer, demucs]);
+  studio('Studio', 'Three models listen to the same song and are compared and blended, and you see where they disagree. For hard songs. Takes much longer.', [melBand, bsRoformer, demucs]);
 
   const Mode(this.title, this.about, this.models);
   final String title, about;
