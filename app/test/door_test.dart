@@ -69,6 +69,13 @@ void main() {
     dir.deleteSync(recursive: true);
   });
   List<FileSystemEntity> left() => Directory('${dir.path}/phones').existsSync() ? Directory('${dir.path}/phones').listSync() : [];
+  // Windows needs a moment more than the others until a file is free.
+  Future<void> cleared() async {
+    for (var i = 0; i < 40 && (i < 2 || left().isNotEmpty || sp.jobs.isNotEmpty); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
 
   test('a phone pairs, hands over a song and gets both halves; nothing of it stays', () async {
     final code = door.code;
@@ -83,7 +90,7 @@ void main() {
     expect(at.length, greaterThan(4));
     expect([...at]..sort(), at);
     expect(verdict, isEmpty);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await cleared();
     expect(left(), isEmpty);
     expect(sp.jobs, isEmpty);
     // Later, and after a restart: no code.
@@ -133,7 +140,7 @@ void main() {
     final (w2, _) = await phone.back(door.port!);
     final (all, _, _) = await phone.again(w2);
     expect(String.fromCharCodes(all.take(8)), 'OWOVOC1\n');
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await cleared();
     expect(sp.jobs, isEmpty);
     expect(left(), isEmpty);
 
@@ -144,7 +151,7 @@ void main() {
         w3.finish();
       }
     }), throwsA(isA<WireError>()));
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await cleared();
     expect(sp.jobs, isEmpty);
     expect(left(), isEmpty);
   }, skip: skip);
@@ -155,6 +162,7 @@ void main() {
     final bad = File('${dir.path}/bad.wav')..writeAsBytesSync(List.filled(5000, 7));
     final (w2, _) = await phone.back(door.port!);
     await expectLater(phone.split(w2, bad, 'high'), throwsA(isA<Refused>().having((e) => '${e.why}', 'why', contains('cannot be read'))));
+    await cleared();
     expect(left(), isEmpty);
   }, skip: skip);
 

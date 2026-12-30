@@ -204,8 +204,20 @@ class Splitter extends ChangeNotifier {
     j.stop();
     jobs.remove(j);
     // Only the folder that was made for this song; the song itself stays where it is.
-    if (j.dir.existsSync()) j.dir.deleteSync(recursive: true);
+    unawaited(_clear(j.dir));
     notifyListeners();
+  }
+
+  /// Windows lets no file go that is still open somewhere (the player, a line to a phone, the engine that is just ending): once more then.
+  static Future<void> _clear(Directory d) async {
+    for (var i = 0; i < 40; i++) {
+      try {
+        if (d.existsSync()) d.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
   }
 
   void stopAll() {
