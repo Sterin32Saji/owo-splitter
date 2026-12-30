@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.sterin" "\0"
-            VALUE "FileDescription", "owo_splitter" "\0"
+            VALUE "FileDescription", "OWO Splitter" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "owo_splitter" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 dev.sterin. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Sterin Saji" "\0"
             VALUE "OriginalFilename", "owo_splitter.exe" "\0"
-            VALUE "ProductName", "owo_splitter" "\0"
+            VALUE "ProductName", "OWO Splitter" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

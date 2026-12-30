@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'core/models.dart';
+import 'core/player.dart';
 import 'core/splitter.dart';
 import 'link/door.dart';
 import 'ui/home.dart';
@@ -29,7 +30,9 @@ Future<void> main() async {
     known.writeAsStringSync(phonesToText(all), flush: true);
     if (!Platform.isWindows) await Process.run('chmod', ['600', known.path]);
   });
-  runApp(SplitterApp(home: Home(splitter: splitter, door: door, songs: Directory('${dir.path}${sep}songs'))));
+  final songs = Directory('${dir.path}${sep}songs');
+  splitter.bringBack(songs);
+  runApp(SplitterApp(home: Home(splitter: splitter, door: door, player: Player(Player.beside()), songs: songs)));
   try {
     await door.open();
   } catch (e) {

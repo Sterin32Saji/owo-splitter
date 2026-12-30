@@ -47,9 +47,9 @@ jobs:
           flutter pub get
           flutter analyze
           out="$PWD/../build/split/out"
-          if [ -f "$out/owo-split.exe" ]; then OWO_SPLIT="$(cygpath -w "$out/owo-split.exe")"; OWO_STEMS="$(cygpath -w "$out/pretend-stems.dll")"
-          else OWO_SPLIT="$out/owo-split"; OWO_STEMS="$(ls "$out"/pretend-stems.*)"; fi
-          export OWO_SPLIT OWO_STEMS
+          if [ -f "$out/owo-split.exe" ]; then OWO_SPLIT="$(cygpath -w "$out/owo-split.exe")"; OWO_STEMS="$(cygpath -w "$out/pretend-stems.dll")"; OWO_PLAY="$(cygpath -w "$out/owo-play.dll")"
+          else OWO_SPLIT="$out/owo-split"; OWO_STEMS="$(ls "$out"/pretend-stems.*)"; OWO_PLAY="$(ls "$out"/owo-play.*)"; fi
+          export OWO_SPLIT OWO_STEMS OWO_PLAY
           flutter test
       - name: App
         working-directory: app

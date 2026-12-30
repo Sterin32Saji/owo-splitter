@@ -26,6 +26,8 @@ cmake --build build/stems --config Release --parallel "$JOBS"
 cmake -S engine -B build/split "${MINE[@]}"
 cmake --build build/split --config Release --parallel "$JOBS"
 ./build/split/out/blend-test
+(cd build && ./split/out/play-test)
 find build/stems/bin \( -name '*.dll' -o -name '*.so*' -o -name '*.dylib' \) -exec cp -P {} "$OUT/" \;
 if [ -f build/split/out/owo-split.exe ]; then cp build/split/out/owo-split.exe "$OUT/"; else cp build/split/out/owo-split "$OUT/"; fi
+for f in build/split/out/owo-play.*; do case "$f" in *.dylib|*.so|*.dll) cp "$f" "$OUT/" ;; esac; done
 ls -la "$OUT"

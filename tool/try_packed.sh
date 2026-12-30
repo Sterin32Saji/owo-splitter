@@ -13,3 +13,6 @@ ONE=build/quiet.wav
 OUT=$("$P" --lib "$L" --in "$ONE" --voice build/v.wav --model A:1:no-such-model.gguf 2>/dev/null || true)
 echo "$OUT"
 case "$OUT" in *'"error":"A:'*) echo "ok: the library is there" ;; *) echo "the packed engine does not work"; exit 1 ;; esac
+case "$(uname -s)" in Darwin) Q="$D/Frameworks/owo-play.dylib" ;; Linux) Q="$D/owo-play.so" ;; *) Q="$D/owo-play.dll" ;; esac
+[ -s "$Q" ] || { echo "the player is missing"; exit 1; }
+echo "ok: the player is there"

@@ -54,8 +54,8 @@ const demucs = VoiceModel(
     licence: 'The program is MIT. For the trained model its maker wrote that the licence is not clear, because part of the music it learned from was meant for research.');
 
 enum Mode {
-  high('High quality', 'One strong model. Right for most songs.', [melBand]),
-  studio('Studio', 'Three models listen to the same song and are compared and blended, and you see where they disagree. For hard songs. Takes much longer.', [melBand, bsRoformer, demucs]);
+  high('High quality', 'Right for most songs.', [melBand]),
+  studio('Studio', 'Three models compare notes. For hard songs; takes about five times as long.', [melBand, bsRoformer, demucs]);
 
   const Mode(this.title, this.about, this.models);
   final String title, about;

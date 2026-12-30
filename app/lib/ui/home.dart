@@ -1,28 +1,32 @@
-// The one window: which quality, the songs, and the phone. Everything is seen at once on a wide window; on a narrow one it is one column.
+// The window: the songs on the left with what makes new ones, the chosen song large beside them. Narrow windows show one of the two.
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/models.dart';
+import '../core/player.dart';
 import '../core/splitter.dart';
 import '../link/door.dart';
 import '../link/wire.dart';
 import 'look.dart';
-
-const songKinds = ['wav', 'flac', 'mp3'];
+import 'song.dart';
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.splitter, required this.door, required this.songs, this.addresses});
+  const Home({super.key, required this.splitter, required this.door, required this.player, required this.songs, this.addresses, this.peaks});
   final Splitter splitter;
   final Door door;
+  final Player player;
   final Directory songs;
 
-  /// Tests: what this computer is called in its network.
+  /// Tests: what this computer is called in its network, and pictures instead of files.
   final List<String>? addresses;
+  final Peaks? peaks;
   @override
   State<Home> createState() => _HomeState();
 }
@@ -31,13 +35,18 @@ class _HomeState extends State<Home> {
   Mode _mode = Mode.high;
   bool _over = false;
   String? _why;
+  SplitJob? _open;
   late List<String> _addresses = widget.addresses ?? const [];
   Timer? _look;
+  late final AppLifecycleListener _life;
   ModelStore get _models => widget.splitter.models;
+  Player get _p => widget.player;
 
   @override
   void initState() {
     super.initState();
+    _life = AppLifecycleListener(onExitRequested: _leave);
+    _open = widget.splitter.jobs.firstOrNull;
     if (widget.addresses == null) {
       unawaited(_find());
       _look = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(_find())); // the Wi-Fi may change
@@ -47,7 +56,28 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     _look?.cancel();
+    _life.dispose();
     super.dispose();
+  }
+
+  /// Hours of work are not thrown away by one key.
+  Future<AppExitResponse> _leave() async {
+    if (widget.splitter.working && mounted) {
+      final yes = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: Text('A song is still being worked on', style: display(20)),
+                content: Text('If you quit now, it has to start again from the beginning.', style: body(14)),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Quit anyway')),
+                  FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep working')),
+                ],
+              ));
+      if (yes != true) return AppExitResponse.cancel;
+    }
+    widget.splitter.stopAll();
+    _p.shut();
+    return AppExitResponse.exit;
   }
 
   Future<void> _find() async {
@@ -65,20 +95,49 @@ class _HomeState extends State<Home> {
     }
   }
 
+  static final _kinds = Platform.isMacOS ? 'MP3, M4A, WAV, FLAC or AIFF' : 'MP3, WAV or FLAC';
+
   void _take(List<String> paths) {
     final good = [for (final p in paths) if (songKinds.contains(p.split('.').last.toLowerCase()) && FileSystemEntity.isFileSync(p)) p];
-    setState(() => _why = good.length == paths.length ? null : 'Only WAV, FLAC and MP3 files can be used.');
+    setState(() => _why = good.length == paths.length ? null : 'Only $_kinds files can be used.');
     if (good.isEmpty) return;
-    if (!_models.ready(_mode)) return setState(() => _why = 'Fetch what ${_mode.title} needs first, then drop the song again.');
+    if (!_models.ready(_mode)) return setState(() => _why = 'Get the download for ${_mode.title} first, then add the song again.');
+    SplitJob? first;
+    var stamp = DateTime.now().microsecondsSinceEpoch;
     for (final p in good) {
-      final name = p.split(Platform.pathSeparator).last, stamp = DateTime.now().microsecondsSinceEpoch;
-      widget.splitter.add(SplitJob(title: name.substring(0, name.lastIndexOf('.')), song: p, mode: _mode, dir: Directory('${widget.songs.path}${Platform.pathSeparator}$stamp')));
+      final name = p.split(Platform.pathSeparator).last;
+      final j = widget.splitter.add(SplitJob(title: name.substring(0, name.lastIndexOf('.')), song: p, mode: _mode, dir: Directory('${widget.songs.path}${Platform.pathSeparator}${stamp++}')));
+      first ??= j;
     }
+    // What is being listened to stays; otherwise the new song is shown.
+    if (!_p.playing) _show(first);
   }
 
+  void _show(SplitJob? j) => setState(() => _open = j);
+
   Future<void> _choose() async {
-    final f = await openFiles(acceptedTypeGroups: [const XTypeGroup(label: 'Songs', extensions: songKinds, uniformTypeIdentifiers: ['public.audio'])]);
+    final f = await openFiles(acceptedTypeGroups: [XTypeGroup(label: 'Songs', extensions: songKinds, uniformTypeIdentifiers: const ['public.audio'])]);
     if (mounted && f.isNotEmpty) _take([for (final x in f) x.path]);
+  }
+
+  Future<void> _remove(SplitJob j) async {
+    if (j.state == JobState.done && !j.fromPhone) {
+      final yes = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: Text('Remove this song?', style: display(20)),
+                content: SizedBox(width: 400, child: Text('Its karaoke and its voice go from here. What you saved, and the song itself, stay.', style: body(14))),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+                ],
+              ));
+      if (yes != true) return;
+    }
+    _p.letGo(j.dir.path);
+    if (_p.of == j.song) _p.toggle(false);
+    if (identical(_open, j)) _open = null;
+    widget.splitter.remove(j);
   }
 
   /// What is not clearly allowed is said before it is fetched, not in small print.
@@ -118,83 +177,151 @@ class _HomeState extends State<Home> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: DropTarget(
-          onDragEntered: (_) => setState(() => _over = true),
-          onDragExited: (_) => setState(() => _over = false),
-          onDragDone: (d) {
-            setState(() => _over = false);
-            _take([for (final f in d.files) f.path]);
-          },
-          child: ListenableBuilder(
-            listenable: Listenable.merge([widget.splitter, _models, widget.door]),
-            builder: (context, _) => LayoutBuilder(builder: (context, box) {
-              final wide = box.maxWidth >= 900;
-              final left = [_head(), const SizedBox(height: 24), _modes(box.maxWidth >= 620), if (!_models.ready(_mode)) ...[const SizedBox(height: 14), _needs()], const SizedBox(height: 14), _drop(), const SizedBox(height: 24), ..._songs()];
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(28),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: wide
-                        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: left)),
-                            const SizedBox(width: 24),
-                            SizedBox(width: 330, child: _phone()),
-                          ])
-                        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [...left, const SizedBox(height: 14), _phone()]),
-                  ),
+@override
+  Widget build(BuildContext context) => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.space): _p.toggle,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _p.seek(_p.at.value - 5),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => _p.seek(_p.at.value + 5),
+          const SingleActivator(LogicalKeyboardKey.keyL): _p.repeat,
+          for (final (k, h) in [(LogicalKeyboardKey.digit1, Hear.original), (LogicalKeyboardKey.digit2, Hear.karaoke), (LogicalKeyboardKey.digit3, Hear.singer)])
+            SingleActivator(k): () {
+              if (_p.apart) _p.listen(h);
+            },
+          SingleActivator(LogicalKeyboardKey.keyO, meta: Platform.isMacOS, control: !Platform.isMacOS): _choose,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            body: DropTarget(
+              onDragEntered: (_) => setState(() => _over = true),
+              onDragExited: (_) => setState(() => _over = false),
+              onDragDone: (d) {
+                setState(() => _over = false);
+                _take([for (final f in d.files) f.path]);
+              },
+              child: Stack(children: [
+                ListenableBuilder(
+                  listenable: Listenable.merge([widget.splitter, _models, widget.door]),
+                  builder: (context, _) => LayoutBuilder(builder: (context, box) {
+                    final jobs = widget.splitter.jobs;
+                    if (_open != null && !jobs.contains(_open)) _open = null; // a phone fetched it
+                    if (jobs.isEmpty) return _first(box.maxWidth);
+                    final wide = box.maxWidth >= 860, j = _open ?? (wide ? jobs.first : null);
+                    if (!wide) return j == null ? _side() : _page(j, back: () => _show(null));
+                    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      SizedBox(width: 316, child: ColoredBox(color: C.surface, child: _side())),
+                      Expanded(child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: _page(j!)))),
+                    ]);
+                  }),
                 ),
-              );
-            }),
+                if (_over)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        margin: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: C.bg.withValues(alpha: 0.88), borderRadius: BorderRadius.circular(20), border: Border.all(color: C.volt, width: 3)),
+                        child: Center(child: Text('Drop it: ${_mode.title}', style: display(28))),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
           ),
         ),
       );
 
+  Widget _page(SplitJob j, {VoidCallback? back}) => SongPage(key: ObjectKey(j), job: j, player: _p, peaks: widget.peaks, onBack: back, onRemove: () => _remove(j), onAgain: () => widget.splitter.again(j));
+
   Widget _head() => Row(children: [
-        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon/app_icon.png', width: 48, height: 48, excludeFromSemantics: true)),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('OWO Splitter', style: display(26)),
-            Text('The singer and the music, apart. On this computer, never uploaded.', style: body(14, color: C.dim)),
-          ]),
-        ),
-        IconButton(tooltip: 'Licences', onPressed: () => showLicensePage(context: context, applicationName: 'OWO Splitter'), icon: const Icon(Icons.info_outline_rounded, color: C.dim)),
+        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/icon/app_icon.png', width: 38, height: 38, excludeFromSemantics: true)),
+        const SizedBox(width: 12),
+        Expanded(child: Text('OWO Splitter', style: display(20))),
+        IconButton(tooltip: 'Licences', onPressed: () => showLicensePage(context: context, applicationName: 'OWO Splitter'), icon: const Icon(Icons.info_outline_rounded, color: C.dim, size: 20)),
       ]);
 
-  Widget _modes(bool beside) {
-    Widget card(Mode m) => Semantics(
-          button: true,
-          selected: _mode == m,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => setState(() {
-              _mode = m;
-              _why = null;
-            }),
-            child: Panel(
-              lit: _mode == m,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(_mode == m ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: _mode == m ? C.volt : C.dim, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(m.title, style: body(16, w: 700)),
-                    const SizedBox(height: 4),
-                    Text(m.about, style: body(13, color: C.dim)),
-                    const SizedBox(height: 8),
-                    Text(m.models.map((x) => x.name).join('  +  '), style: body(12, color: C.faint)),
-                  ]),
-                ),
-              ]),
-            ),
+  // ---- nothing here yet: one thing to do
+
+  Widget _first(double w) => SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _head(),
+              const SizedBox(height: 40),
+              Text('Any song.\nWithout the singer.', style: display(w < 520 ? 34 : 46)),
+              const SizedBox(height: 10),
+              Text('Get the karaoke and the voice of a song, each by itself. Everything happens on this computer; nothing is uploaded.', style: body(16, color: C.dim)),
+              const SizedBox(height: 28),
+              _ready(big: true),
+              const SizedBox(height: 14),
+              _phone(),
+            ]),
           ),
-        );
-    if (!beside) return Column(children: [card(Mode.high), const SizedBox(height: 12), card(Mode.studio)]);
-    return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: card(Mode.high)), const SizedBox(width: 12), Expanded(child: card(Mode.studio))]));
-  }
+        ),
+      );
+
+  /// Which quality, what it needs, and the way in for songs.
+  Widget _ready({bool big = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _modes(),
+        const SizedBox(height: 8),
+        Text(_mode.about, style: body(13, color: C.dim)),
+        const SizedBox(height: 14),
+        if (!_models.ready(_mode))
+          _needs()
+        else if (big)
+          _hero()
+        else
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _choose, icon: const Icon(Icons.add_rounded, size: 20), label: const Text('Add songs'))),
+        if (_why != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_why!, style: body(13, color: C.amber, w: 600))),
+      ]);
+
+  Widget _hero() => Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: _choose,
+          child: Ink(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.line)),
+            child: Column(children: [
+              Container(width: 64, height: 64, decoration: const BoxDecoration(color: C.volt, shape: BoxShape.circle), child: const Icon(Icons.add_rounded, size: 36, color: C.onVolt)),
+              const SizedBox(height: 16),
+              Text('Drop songs here, or click to choose', textAlign: TextAlign.center, style: body(17, w: 700)),
+              const SizedBox(height: 4),
+              Text('$_kinds, up to half an hour each', textAlign: TextAlign.center, style: body(13, color: C.dim)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _modes() => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.line)),
+        child: Row(children: [
+          for (final m in Mode.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: _mode == m,
+                child: Material(
+                  color: _mode == m ? C.high : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() {
+                      _mode = m;
+                      _why = null;
+                    }),
+                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6), child: Text(m.title, textAlign: TextAlign.center, style: body(14, w: 700, color: _mode == m ? C.text : C.dim))),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
 
   Widget _needs() {
     final need = [for (final m in _mode.models) if (!_models.has(m)) m];
@@ -205,8 +332,10 @@ class _HomeState extends State<Home> {
     final why = [for (final m in need) ?_models.why[m.id]].firstOrNull, at = now == null ? 0.0 : _models.going(now)!;
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(now == null ? '${_mode.title} needs a download, once: ${sizeOf(need.fold(0, (s, m) => s + m.bytes))}' : (at >= 1 ? 'Checking ${now.name}' : 'Fetching ${now.name}, ${(at * 100).floor()}%'), style: body(15, w: 700)),
-        const SizedBox(height: 10),
+        Text(now == null ? 'One download first, ${sizeOf(need.fold(0, (s, m) => s + m.bytes))}' : (at >= 1 ? 'Checking ${now.name}' : 'Getting ${now.name}, ${(at * 100).floor()}%'), style: body(15, w: 700)),
+        const SizedBox(height: 4),
+        Text('The trained model that hears the singer. It stays on this computer.', style: body(13, color: C.dim)),
+        const SizedBox(height: 12),
         if (now != null) ...[
           LinearProgressIndicator(value: at, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: C.high),
           const SizedBox(height: 6),
@@ -219,56 +348,120 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _drop() => Semantics(
-        button: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: _choose,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
-            decoration: BoxDecoration(color: _over ? C.raised : C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: _over ? C.volt : C.line, width: _over ? 2 : 1)),
-            child: Column(children: [
-              Icon(Icons.library_music_rounded, size: 34, color: _over ? C.volt : C.text),
-              const SizedBox(height: 10),
-              Text('Drop songs here, or click to choose', textAlign: TextAlign.center, style: body(16, w: 700)),
-              const SizedBox(height: 4),
-              Text(_why ?? 'WAV, FLAC or MP3, up to half an hour each', textAlign: TextAlign.center, style: body(13, color: _why == null ? C.dim : C.amber, w: _why == null ? 500 : 600)),
-            ]),
-          ),
+  // ---- the songs
+
+  Widget _side() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 16), children: [
+            _head(),
+            const SizedBox(height: 18),
+            _ready(),
+            const SizedBox(height: 22),
+            Text('Songs', style: body(13, w: 700, color: C.dim)),
+            const SizedBox(height: 6),
+            for (final j in widget.splitter.jobs) _row(j),
+          ]),
         ),
+        const Divider(height: 1, color: C.line),
+        _phoneLine(),
+      ]);
+
+  Widget _row(SplitJob j) => ListenableBuilder(
+        listenable: Listenable.merge([j, _p]),
+        builder: (context, _) {
+          final on = identical(_open ?? widget.splitter.jobs.first, j), sounds = _p.playing && (_p.of == j.music || _p.of == j.song || _p.of == j.opened);
+          final (icon, color, say) = switch (j.state) {
+            JobState.done => (Icons.check_rounded, C.dim, [j.mode.title, if (j.quality != null) clock(j.quality!.seconds)].join('  ·  ')),
+            JobState.waiting => (Icons.schedule_rounded, C.dim, 'Waiting'),
+            JobState.working => (Icons.pause_rounded, C.volt, j.paused ? 'Paused, ${(j.at * 100).floor()}%' : '${(j.at * 100).floor()}%${j.left == null ? '' : ', ${leftOf(j.left!)}'}'),
+            JobState.stopped => (Icons.stop_rounded, C.dim, 'Stopped'),
+            JobState.failed => (Icons.error_outline_rounded, C.amber, 'It did not work'),
+          };
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Semantics(
+              button: true,
+              selected: on,
+              child: Material(
+                color: on ? C.high : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _show(j),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(children: [
+                      SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: sounds
+                            ? const Icon(Icons.graphic_eq_rounded, size: 22, color: C.volt, semanticLabel: 'Playing')
+                            : j.state == JobState.working && !j.paused
+                                ? Padding(padding: const EdgeInsets.all(3), child: CircularProgressIndicator(value: j.at < 0.01 ? null : j.at, strokeWidth: 3, backgroundColor: C.line))
+                                : Icon(icon, size: 20, color: color),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(j.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(14, w: 600)),
+                          Text(j.fromPhone ? '$say, for a phone' : say, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(12, color: C.dim)),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       );
 
-  List<Widget> _songs() => [
-        if (widget.splitter.jobs.isNotEmpty) Text('Songs', style: display(20)),
-        for (final j in widget.splitter.jobs) Padding(padding: const EdgeInsets.only(top: 12), child: JobCard(j, key: ObjectKey(j), onRemove: () => widget.splitter.remove(j))),
-      ];
+  // ---- the phone
+
+  bool get _net => widget.door.port != null && _addresses.isNotEmpty;
+  String get _code => '${widget.door.code.substring(0, 3)} ${widget.door.code.substring(3)}';
+
+  Widget _phoneLine() => InkWell(
+        onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => Dialog(child: SizedBox(width: 460, child: SingleChildScrollView(child: ListenableBuilder(listenable: widget.door, builder: (_, _) => _phone()))))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          child: Row(children: [
+            Icon(Icons.phone_iphone_rounded, size: 22, color: widget.door.here.isEmpty ? C.dim : C.volt),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.door.here.isNotEmpty ? 'Phone connected' : 'Connect your phone', style: body(14, w: 600)),
+                if (_net) Text('Code  $_code', style: body(13, color: C.dim)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: C.dim),
+          ]),
+        ),
+      );
 
   Widget _phone() {
     final d = widget.door, port = d.port;
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [const Icon(Icons.phone_iphone_rounded, color: C.lilac), const SizedBox(width: 10), Expanded(child: Text('Use it from AP-OWO', style: display(18)))]),
-        const SizedBox(height: 10),
-        if (port == null || _addresses.isEmpty)
-          Text(port == null ? 'Phones cannot connect: this computer did not open its door. Restart the app.' : 'Join the same Wi-Fi as your phone. This computer is in no network now.', style: body(14, color: C.amber))
+        const SizedBox(height: 8),
+        if (!_net)
+          Text(port == null ? 'Phones cannot connect: this computer did not open its door. Restart the app.' : 'Join the same Wi-Fi as your phone. This computer is in no network now.', style: body(14, color: C.amber, w: 600))
         else ...[
-          Text('On the phone: Karaoke, High quality or Studio, then type these two.', style: body(14, color: C.dim)),
-          const SizedBox(height: 16),
-          Text('Address', style: body(12, color: C.faint)),
-          for (final a in _addresses.take(3)) SelectableText(port == usualPort ? a : '$a:$port', style: display(20)),
-          const SizedBox(height: 12),
-          Text('Code', style: body(12, color: C.faint)),
-          Semantics(label: d.code.split('').join(' '), excludeSemantics: true, child: SelectableText('${d.code.substring(0, 3)} ${d.code.substring(3)}', style: display(34, color: C.volt))),
-          const SizedBox(height: 6),
-          Text('It works once; a new one follows. Afterwards the phone is known.', style: body(12, color: C.dim)),
+          Text('On your phone, open Karaoke in AP-OWO, choose High quality and connect your computer. It asks for this code, once.', style: body(14, color: C.dim)),
+          const SizedBox(height: 14),
+          Semantics(label: d.code.split('').join(' '), excludeSemantics: true, child: SelectableText(_code, style: display(38, color: C.volt))),
+          const SizedBox(height: 8),
+          Text('If the phone does not find it, type the address:', style: body(12, color: C.dim)),
+          for (final a in _addresses.take(3)) SelectableText(port == usualPort ? a : '$a:$port', style: body(15, w: 600)),
         ],
         if (d.phones.isNotEmpty) ...[
           const Divider(height: 30, color: C.line),
           for (final p in d.phones)
             Row(children: [
-              Icon(Icons.circle, size: 10, color: d.here.contains(p.id) ? C.volt : C.line),
+              Icon(Icons.circle, size: 10, color: d.here.contains(p.id) ? C.volt : C.faint),
               const SizedBox(width: 10),
               Expanded(child: Text(d.here.contains(p.id) ? '${p.name}, connected' : p.name, style: body(14), overflow: TextOverflow.ellipsis)),
               TextButton(onPressed: () => d.forget(p), child: const Text('Forget')),
@@ -277,74 +470,4 @@ class _HomeState extends State<Home> {
       ]),
     );
   }
-}
-
-class JobCard extends StatelessWidget {
-  const JobCard(this.job, {super.key, required this.onRemove});
-  final SplitJob job;
-  final VoidCallback onRemove;
-
-  Future<void> _save(BuildContext context, String from, String what) async {
-    final to = await getSaveLocation(suggestedName: '${job.title} ($what).wav', acceptedTypeGroups: [const XTypeGroup(label: 'WAV', extensions: ['wav'])]);
-    if (to == null) return;
-    String said = 'Saved.';
-    try {
-      await File(from).copy(to.path);
-    } catch (_) {
-      said = 'It could not be saved there. Is there enough free space?';
-    }
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: job,
-        builder: (context, _) {
-          final q = job.quality, done = job.state == JobState.done, going = !job.over;
-          return Panel(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(job.title, style: body(15, w: 700), overflow: TextOverflow.ellipsis)),
-                const SizedBox(width: 10),
-                Text(job.fromPhone ? '${job.mode.title}, for a phone' : job.mode.title, style: body(12, color: C.faint)),
-              ]),
-              const SizedBox(height: 8),
-              if (going) ...[
-                LinearProgressIndicator(value: job.state == JobState.waiting ? 0 : job.at, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: C.high),
-                Row(children: [
-                  Expanded(child: Text('${job.stage}  ${(job.at * 100).floor()}%${job.on == 'CPU' ? '  (without a graphics chip this is slow)' : ''}', style: body(13, color: C.dim))),
-                  TextButton(onPressed: job.stop, child: const Text('Stop')),
-                ]),
-              ] else if (done && q != null) ...[
-                Text('${q.verdict} Made in ${timeOf(q.took)}.', style: body(13, color: C.dim)),
-                if (q.agree.length > 1 && q.sung >= 0.01)
-                  for (final a in q.agree.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        label: '${a.key}: ${a.value.toStringAsFixed(1)} decibels from the result',
-                        excludeSemantics: true,
-                        child: Row(children: [
-                          Expanded(child: Text(a.key, style: body(12, color: C.dim), overflow: TextOverflow.ellipsis)),
-                          const SizedBox(width: 10),
-                          Expanded(child: LinearProgressIndicator(value: (a.value / 30).clamp(0.02, 1), minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: C.high, color: C.lilac)),
-                          const SizedBox(width: 10),
-                          SizedBox(width: MediaQuery.textScalerOf(context).scale(60), child: Text('${a.value.toStringAsFixed(1)} dB', textAlign: TextAlign.right, style: body(12, color: C.dim))),
-                        ]),
-                      ),
-                    ),
-                if (q.agree.length > 1 && q.sung >= 0.01) Padding(padding: const EdgeInsets.only(top: 6), child: Text('How near each model was to the blend. It does not say how good it sounds.', style: body(12, color: C.faint))),
-                const SizedBox(height: 12),
-                Wrap(spacing: 10, runSpacing: 10, children: [
-                  FilledButton.icon(onPressed: () => _save(context, job.music, 'music'), icon: const Icon(Icons.music_note_rounded, size: 18), label: const Text('Save the music')),
-                  OutlinedButton.icon(onPressed: () => _save(context, job.voice, 'voice'), icon: const Icon(Icons.mic_rounded, size: 18), label: const Text('Save the voice')),
-                  OutlinedButton(onPressed: () => launchUrl(Uri.file(job.music)), child: const Text('Listen')),
-                  TextButton(onPressed: onRemove, child: const Text('Remove')),
-                ]),
-              ] else
-                Row(children: [Expanded(child: Text(job.state == JobState.stopped ? 'Stopped.' : job.error ?? 'It did not work.', style: body(13, color: C.amber, w: 600))), TextButton(onPressed: onRemove, child: const Text('Remove'))]),
-            ]),
-          );
-        },
-      );
 }

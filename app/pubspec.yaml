@@ -1,7 +1,7 @@
 name: owo_splitter
 description: "Takes the singer out of a song on your own computer, for AP-OWO and by itself."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.0
@@ -9,6 +9,7 @@ environment:
 dependencies:
   crypto: ^3.0.8
   desktop_drop: ^0.8.4
+  ffi: ^2.1.4
   file_selector: ^1.1.0
   flutter:
     sdk: flutter

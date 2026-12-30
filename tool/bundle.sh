@@ -10,10 +10,11 @@ case "$(uname -s)" in
     F="OWO-Splitter-$V-mac-${ARCH:-$(uname -m)}.zip"
     mkdir -p "$APP/Contents/Frameworks" "$APP/Contents/Resources/licences"
     cp build/engine/owo-split "$APP/Contents/MacOS/"
-    cp build/engine/libstems.dylib "$APP/Contents/Frameworks/"
+    cp build/engine/libstems.dylib build/engine/owo-play.dylib "$APP/Contents/Frameworks/"
     cp licences/* "$APP/Contents/Resources/licences/"
     # Signed for itself only ("-"): an Apple Developer ID would take away the warning at the first start. SIGN=<identity> uses one.
     codesign --force --sign "${SIGN:--}" "$APP/Contents/Frameworks/libstems.dylib"
+    codesign --force --sign "${SIGN:--}" "$APP/Contents/Frameworks/owo-play.dylib"
     codesign --force --sign "${SIGN:--}" "$APP/Contents/MacOS/owo-split"
     codesign --force --sign "${SIGN:--}" --entitlements app/macos/Runner/Release.entitlements "$APP"
     codesign --verify --deep --strict "$APP"

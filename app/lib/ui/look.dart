@@ -20,6 +20,10 @@ ThemeData owoTheme() {
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(44, 44), shape: shape, textStyle: body(14, w: 700))),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), shape: shape, foregroundColor: C.text, side: const BorderSide(color: C.line), textStyle: body(14, w: 600))),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: const Size(44, 44), shape: shape, foregroundColor: C.text, textStyle: body(14, w: 600))),
+    sliderTheme: const SliderThemeData(trackHeight: 4, activeTrackColor: C.text, inactiveTrackColor: C.high, thumbColor: C.text, overlayColor: Color(0x14FFFFFF), thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7)),
+    tooltipTheme: TooltipThemeData(waitDuration: const Duration(milliseconds: 500), textStyle: body(12, color: C.text), decoration: BoxDecoration(color: C.high, borderRadius: BorderRadius.circular(8))),
+    popupMenuTheme: PopupMenuThemeData(color: C.raised, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: C.line))),
+    snackBarTheme: SnackBarThemeData(backgroundColor: C.high, contentTextStyle: body(14), behavior: SnackBarBehavior.floating, width: 420, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     dialogTheme: DialogThemeData(backgroundColor: C.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
   );
 }
@@ -39,3 +43,5 @@ class Panel extends StatelessWidget {
 
 String sizeOf(int bytes) => bytes >= 1 << 30 ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB' : '${(bytes / (1 << 20)).round()} MB';
 String timeOf(double s) => s < 90 ? '${s.round()} s' : '${s ~/ 60} min ${(s % 60).round()} s';
+String clock(double s) => '${s ~/ 60}:${(s.floor() % 60).toString().padLeft(2, '0')}';
+String leftOf(double s) => s < 60 ? 'less than a minute left' : 'about ${(s / 60).round()} min left';

@@ -82,7 +82,7 @@ void main() {
     expect(all.length, 16 + (frames / 1024).ceil() * 2064);
     expect(at.length, greaterThan(4));
     expect([...at]..sort(), at);
-    expect(verdict, contains('one model'));
+    expect(verdict, isEmpty);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(left(), isEmpty);
     expect(sp.jobs, isEmpty);
