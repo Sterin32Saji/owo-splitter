@@ -63,6 +63,8 @@ jobs:
           Copy-Item "$crt\msvcp140*.dll","$crt\vcruntime140*.dll" app\build\windows\x64\runner\Release
       - name: Pack
         run: tool/bundle.sh
+      - name: The packed engine finds its library
+        run: tool/try_packed.sh
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.target }}", path: dist/*, if-no-files-found: error }
   release:
