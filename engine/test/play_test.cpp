@@ -1,8 +1,9 @@
 // The player without a sound card: what the card would get is taken here by hand.
 #include "../src/play.cpp"
 #include <cassert>
+#include <cstdlib>
 #undef NDEBUG
-#define CHECK(x) do { if (!(x)) { printf("not so: %s (line %d)\n", #x, __LINE__); return 1; } } while (0)
+#define CHECK(x) do { if (!(x)) { printf("not so: %s (line %d)\n", #x, __LINE__); fflush(stdout); std::_Exit(1); } } while (0)
 
 static void wav(const char* p, double seconds, float (*f)(int64_t)) {
   const uint32_t n = (uint32_t)(seconds * kRate); FILE* o = toWrite(p); uint8_t h[44] = {'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,3,0,2,0};
@@ -25,7 +26,8 @@ int main() {
   std::thread t([&] { p.run(); });
   { std::lock_guard<std::mutex> l(p.m); p.pm = "t_music.wav"; p.pv = "t_voice.wav"; p.fresh = true; p.want = 0; } p.cv.notify_all();
   std::vector<float> o(480 * 2);
-  const auto card = [&](int n) { for (int i = 0; i < n; i++) { p.take(o.data(), 480); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } };
+  const auto card = [&](int n) { for (int i = 0; i < n; i++) { p.take(o.data(), 480); const auto till = std::chrono::steady_clock::now() + std::chrono::milliseconds(1); while (std::chrono::steady_clock::now() < till) std::this_thread::yield(); } };
+  // (Not sleep_for: Windows makes 15 ms of 1, and after a second of pause the player lets the sound card rest, which is not there in a test.)
   card(300); CHECK(p.length == 3 * kRate); CHECK(p.now == 0); // paused: it waits
   p.play = true; card(100);
   { const int64_t at = p.now; CHECK(at > kRate / 2); CHECK(std::fabs(o[958] - (ramp(at) + 0.25f)) < 2e-3f); } // both at full volume: the original
