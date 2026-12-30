@@ -34,6 +34,13 @@ static void my_application_activate(GApplication* application) {
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
   gtk_window_set_title(window, "OWO Splitter");
+  // The logo, from the app's own files beside the program.
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  if (program != nullptr) {
+    g_autofree gchar* folder = g_path_get_dirname(program);
+    g_autofree gchar* logo = g_build_filename(folder, "data", "flutter_assets", "assets", "icon", "app_icon.png", nullptr);
+    gtk_window_set_icon_from_file(window, logo, nullptr);
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
