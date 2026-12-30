@@ -40,7 +40,10 @@ class Door extends ChangeNotifier {
   String get code => _lock.code;
   ServerSocket? _server;
   int? get port => _server?.port;
-  int _wrong = 0, _knocking = 0;
+  int _wrong = 0, _bad = 0, _knocking = 0;
+
+  /// After eight wrong codes in a row every further try waits this long: guessing six digits would then take weeks.
+  static Duration slow = const Duration(seconds: 5);
   final Set<String> here = {};
   final Set<Wire> _wires = {};
   final Map<String, _Held> _held = {};
@@ -119,6 +122,7 @@ class Door extends ChangeNotifier {
   }
 
   Future<KnownPhone?> _login(Wire w, Map<String, Object?> hello) async {
+    if (_bad >= 8) await Future<void>.delayed(slow);
     final lock = _lock, theirs = cleanBytes(hello['a'], 256), a = theirs == null ? null : lock.answer(theirs);
     if (a == null) return null;
     w.send({'salt': base64Of(lock.salt), 'b': base64Of(a.public)});
@@ -126,10 +130,12 @@ class Door extends ChangeNotifier {
     final key = proof == null || !identical(lock, _lock) ? null : a.open(proof);
     if (key == null) {
       w.send({'no': 'code'});
+      _bad++;
       if (++_wrong >= 8) freshCode();
       await w.finish();
       return null;
     }
+    _bad = 0;
     // Each code opens once: who reads it over somebody's shoulder later has nothing.
     freshCode();
     final p = KnownPhone(sha256.convert(randomBytes(16)).toString().substring(0, 16), cleanText(hello['name'], 40), named(key, 'known phone'));

@@ -1,4 +1,4 @@
-// The same wire as AP-OWO's Play together (lib/together/wire.dart there): change both.
+// The phone's side is the same: change both.
 // What goes over the wire. Before both sides have shown that they know the code only a few small messages are read; after
 // that every message carries a proof (HMAC-SHA256) over its number, so that none can be made up, changed or sent twice.
 // The songs themselves are not hidden from the Wi-Fi, only protected against changes.

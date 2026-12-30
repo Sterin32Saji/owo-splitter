@@ -108,6 +108,15 @@ void main() {
       await expectLater(phone.pair(door.port!, first == '000000' ? '000001' : '000000'), throwsA(isA<Refused>()));
     }
     expect(door.code, isNot(first), reason: 'eight wrong guesses use a code up');
+    // Whoever goes on guessing is slowed down; the right code still opens, and then all is quick again.
+    Door.slow = const Duration(milliseconds: 400);
+    final clock = Stopwatch()..start();
+    (await phone.pair(door.port!, door.code)).$1.close();
+    expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(400));
+    clock.reset();
+    (await phone.pair(door.port!, door.code)).$1.close();
+    expect(clock.elapsedMilliseconds, lessThan(400));
+    Door.slow = const Duration(seconds: 5);
   }, skip: skip);
 
   test('a phone that goes away finds its song done when it comes back; one that says stop, stops', () async {

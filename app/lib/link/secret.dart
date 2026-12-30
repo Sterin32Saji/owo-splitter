@@ -1,4 +1,4 @@
-// The same as in AP-OWO (lib/together/secret.dart there): change both.
+// The phone's side is the same: change both.
 // Who knows the code may join. The code has six digits, so it is never used as a key: somebody who listens on the Wi-Fi
 // could try all of them at home. SRP-6a (RFC 5054, the 2048-bit group, SHA-256) turns it into a strong key for this one
 // connection, shows both sides that the other knows the code, and leaves a stranger one guess for each time he asks.

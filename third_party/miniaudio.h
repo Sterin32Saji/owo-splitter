@@ -6067,21 +6067,9 @@ handle desyncs. Note that the API is work in progress and may change at any time
 The size of the buffer is based on the capture side since that's what'll be written to the buffer. It is based on the capture period size
 in frames. The internal sample rate of the capture device is also needed in order to calculate the size.
 */
-/* AP-OWO: in full duplex on an asynchronous backend (AAudio on Android, Core Audio on iPhone and Mac) the
-   output keeps its own clock when the microphone is late or drifts; see ma_device__handle_duplex_callback_playback. */
-#if defined(__ANDROID__) || defined(__APPLE__) || defined(APOWO_DUPLEX_TEST)
-#define APOWO_DUPLEX_CLOCK 1
-#else
-#define APOWO_DUPLEX_CLOCK 0
-#endif
 typedef struct
 {
     ma_pcm_rb rb;
-    /* AP-OWO: frames by which the input now lags the output compared with when the device started
-       (silence fed in when the microphone was late, minus input dropped when it ran ahead). Written by
-       the playback callback; the engine reads it from inside that same callback. */
-    ma_int32 apowoSlip;
-    ma_uint32 apowoLateEvents, apowoLateFrames, apowoDropFrames;  /* AP-OWO: for problem reports */
 } ma_duplex_rb;
 
 MA_API ma_result ma_duplex_rb_init(ma_format captureFormat, ma_uint32 captureChannels, ma_uint32 sampleRate, ma_uint32 captureInternalSampleRate, ma_uint32 captureInternalPeriodSizeInFrames, const ma_allocation_callbacks* pAllocationCallbacks, ma_duplex_rb* pRB);
@@ -19201,9 +19189,6 @@ static ma_result ma_device__handle_duplex_callback_playback(ma_device* pDevice, 
     the whole frameCount frames we just use silence instead for the input data.
     */
     MA_ZERO_MEMORY(silentInputFrames, sizeof(silentInputFrames));
-#if APOWO_DUPLEX_CLOCK
-    ma_bool32 apowoLate = MA_FALSE;  /* AP-OWO: this burst needed filler for a late microphone */
-#endif
 
     while (totalFramesReadOut < frameCount && ma_device_is_started(pDevice)) {
         /*
@@ -19227,19 +19212,6 @@ static ma_result ma_device__handle_duplex_callback_playback(ma_device* pDevice, 
             ma_uint32 inputFrameCount;
             void* pInputFrames;
 
-#if APOWO_DUPLEX_CLOCK
-            /* AP-OWO: the microphone ran ahead of the output (separate clocks, e.g. Bluetooth headphones):
-               drop the oldest input so what you sing doesn't drift further and further behind. */
-            {
-                const ma_int32 period = (ma_int32)pDevice->capture.internalPeriodSizeInFrames;
-                const ma_int32 high = ma_max(2880, period * 6), keep = ma_max(1440, period * 3);
-                const ma_int32 have = ma_pcm_rb_pointer_distance(pRB);
-                if (have > high && ma_pcm_rb_seek_read(pRB, (ma_uint32)(have - keep)) == MA_SUCCESS) {
-                    pDevice->duplexRB.apowoSlip -= have - keep;
-                    pDevice->duplexRB.apowoDropFrames += (ma_uint32)(have - keep);
-                }
-            }
-#endif
             inputFrameCount = (ma_uint32)pDevice->playback.inputCacheCap;
             result = ma_pcm_rb_acquire_read(pRB, &inputFrameCount, &pInputFrames);
             if (result == MA_SUCCESS) {
@@ -19247,25 +19219,7 @@ static ma_result ma_device__handle_duplex_callback_playback(ma_device* pDevice, 
                     ma_device__handle_data_callback(pDevice, pDevice->playback.pInputCache, pInputFrames, inputFrameCount);
                 } else {
                     if (ma_pcm_rb_pointer_distance(pRB) == 0) {
-#if APOWO_DUPLEX_CLOCK
-                        /* AP-OWO: the microphone is late. Upstream stops here, which leaves the rest of the
-                           output buffer holding stale samples (crackle) and holds the whole mix back to the
-                           microphone's pace (playback and synced video run slow). Keep the output on its own
-                           clock instead: feed silence as input. The input then lags by that much more, so the
-                           cushion grows until it covers the phone's timing jitter; apowoSlip tells the engine
-                           how far so recorded takes still line up. */
-                        ma_pcm_rb_commit_read(pRB, 0);
-                        inputFrameCount = (ma_uint32)ma_min(ma_min(pDevice->playback.inputCacheCap, sizeof(silentInputFrames) / ma_get_bytes_per_frame(pDevice->capture.format, pDevice->capture.channels)), frameCount - totalFramesReadOut);
-                        ma_device__handle_data_callback(pDevice, pDevice->playback.pInputCache, silentInputFrames, inputFrameCount);
-                        pDevice->duplexRB.apowoSlip += (ma_int32)inputFrameCount;
-                        pDevice->duplexRB.apowoLateFrames += inputFrameCount;
-                        apowoLate = MA_TRUE;
-                        pDevice->playback.inputCacheConsumed  = 0;
-                        pDevice->playback.inputCacheRemaining = inputFrameCount;
-                        continue;
-#else
                         break;  /* Underrun. */
-#endif
                     }
                 }
             } else {
@@ -19282,14 +19236,6 @@ static ma_result ma_device__handle_duplex_callback_playback(ma_device* pDevice, 
                 return result;  /* Should never happen. */
             }
         }
-    }
-
-#if APOWO_DUPLEX_CLOCK
-    if (apowoLate) pDevice->duplexRB.apowoLateEvents++;
-#endif
-    /* AP-OWO: whatever wasn't filled (underrun, or the device stopping) must be silence, not stale samples. */
-    if (totalFramesReadOut < frameCount) {
-        ma_silence_pcm_frames(pFramesInInternalFormat, frameCount - totalFramesReadOut, pDevice->playback.internalFormat, pDevice->playback.internalChannels);
     }
 
     return MA_SUCCESS;
@@ -57397,13 +57343,6 @@ MA_API ma_result ma_duplex_rb_init(ma_format captureFormat, ma_uint32 captureCha
     ma_uint32 sizeInFrames;
 
     sizeInFrames = (ma_uint32)ma_calculate_frame_count_after_resampling(sampleRate, captureInternalSampleRate, captureInternalPeriodSizeInFrames * 5);
-#if APOWO_DUPLEX_CLOCK
-    /* AP-OWO: low-latency AAudio periods are a few ms, so five of them leave no room for the cushion to
-       grow when the microphone arrives late (see ma_device__handle_duplex_callback_playback). */
-    if (sizeInFrames < 9600) sizeInFrames = 9600;
-#endif
-    pRB->apowoSlip = 0;
-    pRB->apowoLateEvents = pRB->apowoLateFrames = pRB->apowoDropFrames = 0;
     if (sizeInFrames == 0) {
         return MA_INVALID_ARGS;
     }

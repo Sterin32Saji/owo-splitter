@@ -1,4 +1,4 @@
-// The file AP-OWO plays the two halves from. The same as in its engine (packages/owo_engine/src/voices.h there): change both.
+// The file AP-OWO plays the two halves from. The phone reads the same: change both.
 #pragma once
 #include <algorithm>
 #include <cmath>
