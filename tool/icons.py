@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The icons of the Mac and Windows apps, drawn from app/assets/icon/app_icon.png (needs Pillow). Linux takes that picture itself.
+"""The icons of the Mac and Windows apps, and the one in the menu on Linux, drawn from app/assets/icon/app_icon.png (needs Pillow).
 Run after the logo changes, then `flutter test` in app/: a test holds that no icon of the Flutter template comes back."""
 import os
 from PIL import Image, ImageDraw
@@ -20,5 +20,6 @@ def tile(size, fill):
 
 for s in (16, 32, 64, 128, 256, 512, 1024):  # Apple's grid: 824 of 1024 points
     tile(s, 824 / 1024).save(f'{A}macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{s}.png', optimize=True)
+tile(256, 0.94).save(A + 'linux/icon.png', optimize=True)  # the menu of the desktop
 w = [tile(s, 1.0) for s in (256, 128, 64, 48, 32, 24, 16)]
 w[0].save(A + 'windows/runner/resources/app_icon.ico', append_images=w[1:], sizes=[i.size for i in w], bitmap_format='bmp')

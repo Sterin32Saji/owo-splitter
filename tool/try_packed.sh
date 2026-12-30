@@ -1,11 +1,12 @@
 #!/bin/bash
+# tool/try_packed.sh [folder]: the engine of the packed app, or of one that is installed in [folder].
 # The packed app's own engine is started where it lies: it must find its library, and say that the model is missing, not the library.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "$(uname -s)" in
-  Darwin) D="app/build/macos/Build/Products/Release/OWO Splitter.app/Contents"; P="$D/MacOS/owo-split" L="$D/Frameworks/libstems.dylib" ;;
-  Linux) D=app/build/linux/x64/release/bundle/lib; P="$D/owo-split" L="$PWD/$D/libstems.so" ;;
-  *) D=app/build/windows/x64/runner/Release; P="$D/owo-split.exe" L="$(cygpath -w "$PWD/$D/stems.dll")" ;;
+  Darwin) D="${1:-app/build/macos/Build/Products/Release/OWO Splitter.app/Contents}"; P="$D/MacOS/owo-split" L="$D/Frameworks/libstems.dylib" ;;
+  Linux) D="${1:-$PWD/app/build/linux/x64/release/bundle/lib}"; P="$D/owo-split" L="$D/libstems.so" ;;
+  *) D="${1:-$PWD/app/build/windows/x64/runner/Release}"; P="$D/owo-split.exe" L="$(cygpath -w "$D/stems.dll")" ;;
 esac
 head -c 400044 /dev/zero > build/raw
 ONE=build/quiet.wav
