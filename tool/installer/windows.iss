@@ -21,7 +21,7 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#Out}
-OutputBaseFilename={#File}
+OutputBaseFilename={#OutName}
 [Tasks]
 Name: desktop; Description: "Put it on the desktop too"
 [InstallDelete]

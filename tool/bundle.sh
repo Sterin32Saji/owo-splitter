@@ -38,7 +38,7 @@ case "$(uname -s)" in
     ALL=("$N-windows-x64-setup.exe" "$N-windows-x64.zip")
     cp build/engine/* "$B/"; mkdir -p "$B/licences"; cp licences/* "$B/licences/"
     w() { cygpath -wa "$1"; }
-    MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DV=$V" "/DFrom=$(w "$B")" "/DOut=$(w dist)" "/DFile=${ALL[0]%.exe}" \
+    MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DV=$V" "/DFrom=$(w "$B")" "/DOut=$(w dist)" "/DOutName=${ALL[0]%.exe}" \
       "/DIcon=$(w app/windows/runner/resources/app_icon.ico)" "$(w tool/installer/windows.iss)"
     HERE=$PWD; (cd "$B" && 7z a -tzip "$HERE/dist/${ALL[1]}" . >/dev/null) ;;
 esac
