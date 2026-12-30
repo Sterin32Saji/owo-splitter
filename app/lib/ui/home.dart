@@ -317,7 +317,7 @@ class JobCard extends StatelessWidget {
                 ]),
               ] else if (done && q != null) ...[
                 Text('${q.verdict} Made in ${timeOf(q.took)}.', style: body(13, color: C.dim)),
-                if (q.agree.length > 1)
+                if (q.agree.length > 1 && q.sung >= 0.01)
                   for (final a in q.agree.entries)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -333,7 +333,7 @@ class JobCard extends StatelessWidget {
                         ]),
                       ),
                     ),
-                if (q.agree.length > 1) Padding(padding: const EdgeInsets.only(top: 6), child: Text('How near each model was to the blend. It does not say how good it sounds.', style: body(12, color: C.faint))),
+                if (q.agree.length > 1 && q.sung >= 0.01) Padding(padding: const EdgeInsets.only(top: 6), child: Text('How near each model was to the blend. It does not say how good it sounds.', style: body(12, color: C.faint))),
                 const SizedBox(height: 12),
                 Wrap(spacing: 10, runSpacing: 10, children: [
                   FilledButton.icon(onPressed: () => _save(context, job.music, 'music'), icon: const Icon(Icons.music_note_rounded, size: 18), label: const Text('Save the music')),

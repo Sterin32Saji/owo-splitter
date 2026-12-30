@@ -32,7 +32,9 @@ class Quality {
   final double doubt, sung, took, seconds;
 
   /// It compares the models with each other, so it says how sure they are, never how good it sounds.
-  String get verdict => agree.length < 2
+  String get verdict => sung < 0.01
+      ? 'Nobody seems to sing here, so the music stayed as it was.'
+      : agree.length < 2
       ? 'Made by one model, so there is nothing to compare it with.'
       : doubt < 0.03
           ? 'The models agree almost everywhere.'

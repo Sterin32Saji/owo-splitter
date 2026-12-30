@@ -32,7 +32,7 @@ The first use fetches the trained models, once: 436 MB for High quality, 1.4 GB 
 
 The digits are never sent: both sides prove to each other that they know them (SRP-6a), and every message after that is proven (HMAC-SHA256).
 The song itself is protected against changes, not hidden from others in the same Wi-Fi. A phone can hand over a song and take its two halves
-back, nothing else; its songs are deleted here as soon as it has them.
+back, nothing else; its songs are deleted here as soon as it has them, at the latest after 12 hours.
 
 ## How Studio works
 
@@ -44,6 +44,9 @@ The numbers the app shows say how much the models agree. They do not say how goo
 that. A song that is hard for all of them can still leave traces of the voice.
 
 Measured results, also where Studio is *not* better, are in [docs/QUALITY.md](docs/QUALITY.md).
+
+On a Mac with an M1 Pro a song of four minutes takes about 5 minutes in High quality and about 27 in Studio. The phone may be put away
+meanwhile: this app goes on and keeps the result for 12 hours, as long as it stays open.
 
 ## Build it yourself
 

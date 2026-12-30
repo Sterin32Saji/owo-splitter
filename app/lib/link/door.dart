@@ -20,6 +20,14 @@ class KnownPhone {
   final Uint8List key;
 }
 
+/// A song of a phone that is being worked on, or done and not fetched yet. The phone may go away in between: people put it in their pocket.
+class _Held {
+  _Held(this.phone, this.job);
+  final String phone;
+  final SplitJob job;
+  Timer? _end;
+}
+
 class Door extends ChangeNotifier {
   Door(this.splitter, this.folder, {required this.keep, List<KnownPhone> known = const []}) : phones = [...known];
   final Splitter splitter;
@@ -35,6 +43,10 @@ class Door extends ChangeNotifier {
   int _wrong = 0, _knocking = 0;
   final Set<String> here = {};
   final Set<Wire> _wires = {};
+  final Map<String, _Held> _held = {};
+
+  /// How long a result waits for its phone.
+  static const waits = Duration(hours: 12);
   static const most = 700 * 1024 * 1024;
 
   Future<void> open({int port = usualPort, InternetAddress? on}) async {
@@ -53,6 +65,9 @@ class Door extends ChangeNotifier {
   Future<void> shut() async {
     await _server?.close();
     _server = null;
+    for (final h in _held.values) {
+      h._end?.cancel();
+    }
     for (final w in [..._wires]) {
       w.close();
     }
@@ -152,14 +167,18 @@ class Door extends ChangeNotifier {
         ]
       };
 
-  Future<void> _serve(Wire w, KnownPhone phone) async {
+  Future<void> _serve(Wire w, KnownPhone p) async {
     w.send(_state());
     while (!w.closed) {
       final ask = await w.nextWords(const Duration(minutes: 10));
       if (ask['do'] == 'state') {
         w.send(_state());
       } else {
-        if (ask['do'] == 'split') await _split(w, ask);
+        if (ask['do'] == 'split') await _split(w, p, ask);
+        if (ask['do'] == 'again') {
+          final h = _held[ask['ticket']];
+          h == null || h.phone != p.id ? await _no(w, 'ticket') : await _follow(w, '${ask['ticket']}', h);
+        }
         return; // one song, one connection
       }
     }
@@ -170,53 +189,76 @@ class Door extends ChangeNotifier {
     return w.finish();
   }
 
-  Future<void> _split(Wire w, Map<String, Object?> ask) async {
-    final song = SharedSong.fromWire(ask['song']);
+  Future<void> _split(Wire w, KnownPhone p, Map<String, Object?> ask) async {
+    final song = SharedSong.fromWire(ask['song']), ticket = ask['ticket'];
     Mode? mode;
     for (final m in Mode.values) {
       if (m.name == ask['mode']) mode = m;
     }
-    if (song == null || mode == null || song.bytes > most || song.seconds > 1800) return _no(w, 'song');
+    if (song == null || mode == null || song.bytes > most || song.seconds > 1800 || ticket is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(ticket) || _held.containsKey(ticket)) return _no(w, 'song');
+    if (_held.values.where((h) => h.phone == p.id).length >= 5) return _no(w, 'busy');
     if (!splitter.models.ready(mode)) return _no(w, 'models');
     final dir = Directory('${folder.path}/${sha256.convert(randomBytes(16)).toString().substring(0, 20)}')..createSync(recursive: true);
     final file = File('${dir.path}/song.${song.kind}');
-    SplitJob? job;
+    _Held? h;
     try {
       w.send({'yes': true});
-      final out = file.openWrite();
-      var got = 0;
+      final out = await file.open(mode: FileMode.write);
       try {
-        while (got < song.bytes) {
+        for (var got = 0; got < song.bytes;) {
           final d = (await w.next(const Duration(seconds: 30))).data;
           if (d == null || (got += d.length) > song.bytes) throw WireError('song');
-          out.add(d);
-          await out.flush();
+          await out.writeFrom(d);
         }
       } finally {
         await out.close();
       }
-      final j = job = splitter.add(SplitJob(title: song.title.isEmpty ? 'Song from a phone' : song.title, song: file.path, mode: mode, dir: dir, fromPhone: true));
-      void tell() => w.send({'at': j.at, 'stage': j.stage});
-      j.addListener(tell);
-      // The phone says nothing more until it has everything: whatever comes means that it stopped or has gone. (A line that ends is
-      // only noticed while somebody waits for the next message.)
-      final gone = w.next(const Duration(hours: 6)).then<void>((_) {}, onError: (_) {});
-      unawaited(gone.then((_) => j.stop()));
-      // Also when nothing changes for long, so that the phone knows that this computer is still here.
-      final pulse = Timer.periodic(const Duration(seconds: 5), (_) => tell());
-      try {
-        await j.ended;
-      } finally {
-        pulse.cancel();
-        j.removeListener(tell);
+      h = _held[ticket] = _Held(p.id, splitter.add(SplitJob(title: song.title.isEmpty ? 'Song from a phone' : song.title, song: file.path, mode: mode, dir: dir, fromPhone: true)));
+    } finally {
+      if (h == null && dir.existsSync()) dir.deleteSync(recursive: true);
+    }
+    await _follow(w, ticket, h);
+  }
+
+  /// Songs of phones do not stay here.
+  void _drop(String ticket) {
+    final h = _held.remove(ticket);
+    if (h == null) return;
+    h._end?.cancel();
+    splitter.remove(h.job);
+  }
+
+  /// Tells the phone how far its song is and hands over the result. When the line ends before that, the work goes on.
+  Future<void> _follow(Wire w, String ticket, _Held h) async {
+    h._end?.cancel();
+    final j = h.job, left = Completer<void>();
+    void tell() => w.send({'at': j.at, 'stage': j.stage});
+    j.addListener(tell);
+    tell();
+    // The phone says one thing more: that it has everything, or that it is no longer wanted. (A line that ends is only noticed while
+    // somebody waits for the next message.)
+    unawaited(w.nextWords(const Duration(hours: 12)).then<void>((m) {
+      if (m['do'] == 'got' || m['do'] == 'stop') _drop(ticket);
+    }, onError: (_) {}).whenComplete(left.complete));
+    // Also when nothing changes for long, so that the phone knows that this computer is still here.
+    final pulse = Timer.periodic(const Duration(seconds: 5), (_) => tell());
+    try {
+      await Future.any([j.ended, left.future]);
+    } finally {
+      pulse.cancel();
+      j.removeListener(tell);
+    }
+    try {
+      if (left.isCompleted) return;
+      if (j.state != JobState.done) {
+        _drop(ticket);
+        return await _no(w, 'failed', j.error ?? 'Stopped on the computer.');
       }
-      if (j.state != JobState.done) return await _no(w, 'failed', j.error ?? 'Stopped on the computer.');
-      final h = File(j.halves), n = h.lengthSync();
-      final q = j.quality!;
-      w.send({'halves': n, 'sum': '${await sha256.bind(h.openRead()).first}', 'verdict': q.verdict, 'took': q.took});
-      final f = await h.open();
+      final f = await File(j.halves).open(), q = j.quality!;
       try {
-        for (var at = 0; at < n && !w.closed;) {
+        final n = await f.length();
+        w.send({'halves': n, 'sum': '${await sha256.bind(File(j.halves).openRead()).first}', 'verdict': q.verdict, 'took': q.took});
+        for (var at = 0; at < n && !w.closed && _held.containsKey(ticket);) {
           final b = await f.read(dataMost);
           if (b.isEmpty) break;
           at += b.length;
@@ -226,14 +268,9 @@ class Door extends ChangeNotifier {
       } finally {
         await f.close();
       }
-      await gone.timeout(const Duration(minutes: 2), onTimeout: () {}); // it hangs up when it has everything
+      await left.future.timeout(const Duration(minutes: 2), onTimeout: () {});
     } finally {
-      // Songs of phones do not stay here.
-      if (job != null) {
-        splitter.remove(job);
-      } else if (dir.existsSync()) {
-        dir.deleteSync(recursive: true);
-      }
+      if (_held.containsKey(ticket)) h._end = Timer(waits, () => _drop(ticket));
     }
   }
 }

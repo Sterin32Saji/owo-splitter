@@ -39,14 +39,25 @@ class TestPhone {
     return (w, (await w.nextWords())['modes'] as List);
   }
 
+  final ticket = [for (final b in randomBytes(16)) b.toRadixString(16).padLeft(2, '0')].join();
+
   Future<(Uint8List, List<double>, String)> split(Wire w, File song, String mode, {void Function(double at)? told}) async {
     final b = song.readAsBytesSync();
-    w.send({'do': 'split', 'mode': mode, 'song': SharedSong(id: 1, kind: 'wav', bytes: b.length, title: 'Song', artist: '', seconds: 3).toWire()});
+    w.send({'do': 'split', 'mode': mode, 'ticket': ticket, 'song': SharedSong(id: 1, kind: 'wav', bytes: b.length, title: 'Song', artist: '', seconds: 3).toWire()});
     _ok(await w.nextWords());
     for (var i = 0; i < b.length; i += dataMost) {
       w.sendData(Uint8List.sublistView(b, i, i + dataMost > b.length ? b.length : i + dataMost));
       await w.flush();
     }
+    return follow(w, told: told);
+  }
+
+  Future<(Uint8List, List<double>, String)> again(Wire w) {
+    w.send({'do': 'again', 'ticket': ticket});
+    return follow(w);
+  }
+
+  Future<(Uint8List, List<double>, String)> follow(Wire w, {void Function(double at)? told}) async {
     final at = <double>[];
     while (true) {
       final m = _ok(await w.nextWords(const Duration(seconds: 20)));
@@ -61,7 +72,8 @@ class TestPhone {
       }
       final all = got.takeBytes();
       if ('${sha256.convert(all)}' != m['sum']) throw Refused('damaged');
-      w.close();
+      w.send({'do': 'got'});
+      await w.finish();
       return (all, at, '${m['verdict']}');
     }
   }

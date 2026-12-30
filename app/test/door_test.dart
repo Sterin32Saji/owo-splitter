@@ -110,10 +110,30 @@ void main() {
     expect(door.code, isNot(first), reason: 'eight wrong guesses use a code up');
   }, skip: skip);
 
-  test('a phone that hangs up stops the work, and its song goes', () async {
+  test('a phone that goes away finds its song done when it comes back; one that says stop, stops', () async {
     final (w, _) = await phone.pair(door.port!, door.code);
     await expectLater(phone.split(w, song, 'high', told: (v) {
       if (v > 0.1) w.close();
+    }), throwsA(isA<WireError>()));
+    expect(sp.jobs.single.over, isFalse);
+    await sp.jobs.single.ended;
+    // Another phone cannot take it, even when it knows the ticket.
+    final (wo, _) = await TestPhone().pair(door.port!, door.code);
+    wo.send({'do': 'again', 'ticket': phone.ticket});
+    expect((await wo.nextWords())['no'], 'ticket');
+    final (w2, _) = await phone.back(door.port!);
+    final (all, _, _) = await phone.again(w2);
+    expect(String.fromCharCodes(all.take(8)), 'OWOVOC1\n');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(sp.jobs, isEmpty);
+    expect(left(), isEmpty);
+
+    final (w3, _) = await phone.back(door.port!);
+    await expectLater(phone.split(w3, song, 'high', told: (v) {
+      if (v > 0.1 && !w3.closed) {
+        w3.send({'do': 'stop'});
+        w3.finish();
+      }
     }), throwsA(isA<WireError>()));
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect(sp.jobs, isEmpty);
