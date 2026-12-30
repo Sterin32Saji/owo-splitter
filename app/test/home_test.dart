@@ -89,4 +89,33 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  // The picture of the download page (docs/img/app.webp): PAGE=<file> flutter test test/home_test.dart
+  final page = Platform.environment['PAGE'];
+  testWidgets('the picture of the page', skip: page == null, (t) async {
+    t.view
+      ..physicalSize = const Size(2360, 1480)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final s = Splitter(const Engine('', ''), _Models({...Mode.studio.models}));
+    s.jobs.addAll([
+      SplitJob(title: 'My second song', song: '', mode: Mode.high, dir: Directory('/nowhere'), fromPhone: true)
+        ..state = JobState.working
+        ..at = 0.62
+        ..stage = 'Mel-Band RoFormer is listening'
+        ..on = 'MTL0',
+      SplitJob(title: 'My first song', song: '', mode: Mode.high, dir: Directory('/nowhere'))
+        ..state = JobState.done
+        ..quality = const Quality(agree: {'Mel-Band RoFormer': 0}, doubt: 0, sung: 0.6, took: 262, seconds: 215),
+    ]);
+    final key = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(key: key, child: SplitterApp(home: Home(splitter: s, door: _Door(s), songs: Directory('/nowhere'), addresses: const ['192.168.1.24']))));
+    await t.runAsync(() => precacheImage(const AssetImage('assets/icon/app_icon.png'), key.currentContext!));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.runAsync(() async {
+      final i = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+      File(page!).writeAsBytesSync((await i.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+    });
+    await t.pumpWidget(const SizedBox());
+  });
 }

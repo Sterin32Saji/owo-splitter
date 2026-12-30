@@ -15,7 +15,7 @@ Nothing is uploaded. There is no account, no advertising and no tracking.
 
 ## Install
 
-Get the file for your system from the Releases page: Mac (Apple chips, macOS 12 or newer), Windows 10 or newer (64 bit), Linux (x64).
+Get the file for your system from the [download page](https://sterin32saji.github.io/owo-splitter/): Mac (Apple chips, macOS 12 or newer), Windows 10 or newer (64 bit), Linux (x64).
 
 The app is not signed with a paid certificate yet, so the system warns at the first start:
 - **Mac:** open it once, then System Settings → Privacy & Security → *Open Anyway*.

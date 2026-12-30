@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWO Splitter: take the singer out of a song, on your computer</title>
+<meta name="description" content="Free app for Mac, Windows and Linux. It parts a song into voice and music on your own computer, for karaoke. No account, nothing uploaded. Works with AP-OWO.">
+<link rel="canonical" href="https://sterin32saji.github.io/owo-splitter/">
+<meta property="og:title" content="OWO Splitter">
+<meta property="og:description" content="Take the singer out of a song, on your own computer. Free, for Mac, Windows and Linux.">
+<meta property="og:image" content="https://sterin32saji.github.io/owo-splitter/img/share.png">
+<meta property="og:url" content="https://sterin32saji.github.io/owo-splitter/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0A0A0D">
+<link rel="icon" href="img/favicon.png"><link rel="apple-touch-icon" href="img/icon.png">
+<style>
+@font-face{font-family:"Space Grotesk";src:url(img/SpaceGrotesk.ttf);font-weight:300 700;font-display:swap}
+:root{--bg:#0A0A0D;--surface:#131317;--raised:#1B1B21;--line:#2C2C36;--text:#F3F3EE;--dim:#A8A8B4;--volt:#D2FF3A;--ink:#11150A;--lilac:#B98CFF;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.in{max-width:1080px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:"Space Grotesk",sans-serif;line-height:1.12;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,6.6vw,68px)}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:20px;letter-spacing:-.01em}
+p{margin:0;text-wrap:pretty}.dim{color:var(--dim)}a{color:var(--volt);text-underline-offset:3px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--volt);outline-offset:3px;border-radius:12px}
+header{display:flex;align-items:center;gap:12px;padding:20px 0}header img{width:36px;height:36px;border-radius:9px}
+header b{font:700 18px "Space Grotesk",sans-serif}header a{margin-left:auto;color:var(--text);text-decoration:none;padding:10px 0}
+.hero{padding:52px 0 44px;display:grid;grid-template-columns:1fr auto;gap:30px;align-items:center}
+.hero p.lead{font-size:clamp(18px,2.2vw,21px);color:var(--dim);max-width:34em;margin:20px 0 30px}
+.owo{border-radius:28px;width:clamp(150px,22vw,250px);height:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 28px;border-radius:14px;border:0;font:700 18px Inter,-apple-system,"Segoe UI",sans-serif;cursor:pointer;background:var(--volt);color:var(--ink);text-decoration:none}
+.btn:hover{filter:brightness(1.07)}.btn svg{width:22px;height:22px}
+.under{margin-top:14px;font-size:15px;color:var(--dim)}
+[hidden]{display:none!important}
+.shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+section{padding:64px 0 0}section>h2+p{margin-top:12px;color:var(--dim);max-width:42em}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:8px;color:var(--text)}
+.card p{color:var(--dim);font-size:16px}
+a.get{text-decoration:none}a.get:hover,a.get.mine{border-color:var(--volt)}a.get span{margin-top:auto;padding-top:12px;color:var(--volt);font-weight:700}
+.n{width:34px;height:34px;border-radius:50%;background:var(--raised);display:grid;place-items:center;font-weight:700}
+table{width:100%;border-collapse:collapse;margin-top:24px}th,td{text-align:left;padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:600;font-size:15px}
+details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:18px 0;font-weight:700;list-style-position:outside}details>div{padding:0 0 20px;color:var(--dim)}details li{margin:6px 0}
+footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 48px;color:var(--dim);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 24px}
+footer a{color:var(--dim)}
+@media(max-width:760px){.three{grid-template-columns:1fr}.hero{grid-template-columns:1fr;padding-top:20px}.owo{order:-1;width:130px}.hero .btn{width:100%}table .w{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="in">
+<header><img src="img/icon.png" alt=""><b>OWO Splitter</b><a href="https://github.com/Sterin32Saji/owo-splitter">Source on GitHub</a></header>
+<main>
+<div class="hero">
+  <div>
+    <h1>Take the singer out of a song.</h1>
+    <p class="lead">Your computer parts a song into voice and music, so you can sing it yourself. Free, without an account, and your songs are never uploaded.</p>
+    <a class="btn" id="main" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span id="word">Download</span></a>
+    <p class="under" id="under">For Mac, Windows and Linux.</p>
+  </div>
+  <img class="owo" src="img/owo.webp" alt="" width="250" height="250">
+</div>
+<img class="shot" src="img/app.webp" width="2360" height="1480" alt="The window of OWO Splitter: two qualities to choose from, a place to drop songs, one song being worked on, one finished with buttons to save the music and the voice, and a code to connect a phone.">
+
+<section id="download">
+  <h2>Download</h2>
+  <p>Version 0.1.0, an early version. About 30 MB; the trained model is fetched once inside the app (436 MB for High quality).</p>
+  <div class="three">
+    <a class="card get" id="mac" href="https://github.com/Sterin32Saji/owo-splitter/releases/download/v0.1.0/OWO-Splitter-0.1.0-mac-arm64.zip"><h3>Mac</h3><p>M1 or newer, macOS 12 or newer. Intel Macs are not supported.</p><span>Download for Mac</span></a>
+    <a class="card get" id="windows" href="https://github.com/Sterin32Saji/owo-splitter/releases/download/v0.1.0/OWO-Splitter-0.1.0-windows-x64.zip"><h3>Windows</h3><p>Windows 10 or newer, 64 bit.</p><span>Download for Windows</span></a>
+    <a class="card get" id="linux" href="https://github.com/Sterin32Saji/owo-splitter/releases/download/v0.1.0/OWO-Splitter-0.1.0-linux-x64.tar.gz"><h3>Linux</h3><p>64 bit, about Ubuntu 22.04 or newer.</p><span>Download for Linux</span></a>
+  </div>
+  <div style="margin-top:20px">
+  <details id="h-mac"><summary>Opening it the first time on a Mac</summary><div><ol><li>Double-click the downloaded file, then move OWO Splitter to Applications.</li><li>Open it. The Mac says that it cannot check the app: this version is not signed with a paid Apple certificate.</li><li>Open System Settings, Privacy &amp; Security, scroll down and press <b>Open Anyway</b>. This is needed once.</li></ol></div></details>
+  <details id="h-windows"><summary>Opening it the first time on Windows</summary><div><ol><li>Right-click the downloaded file and choose <b>Extract All</b>.</li><li>Open <b>owo_splitter.exe</b> in the new folder. Windows may warn, since this version is not signed with a paid certificate: press <b>More info</b>, then <b>Run anyway</b>.</li><li>If the firewall asks, allow private networks. Otherwise your phone cannot connect.</li></ol></div></details>
+  <details id="h-linux"><summary>Opening it the first time on Linux</summary><div><ol><li>Unpack the file: <code>tar xf OWO-Splitter-0.1.0-linux-x64.tar.gz</code></li><li>Start <code>owo_splitter</code> in the new folder.</li></ol></div></details>
+  </div>
+</section>
+
+<section id="phone">
+  <h2>With your phone</h2>
+  <p>The free music app <a href="https://ap-owo.sterin.dev/">AP-OWO</a> hands a song over your own Wi-Fi and gets the voice and the music back. This needs the next version of AP-OWO; until then, use this app by itself.</p>
+  <div class="three">
+    <div class="card"><div class="n">1</div><h3>Open both</h3><p>OWO Splitter here, AP-OWO on the phone, in the same Wi-Fi.</p></div>
+    <div class="card"><div class="n">2</div><h3>Choose a song</h3><p>In AP-OWO play a song, tap Karaoke and choose High quality.</p></div>
+    <div class="card"><div class="n">3</div><h3>Type the code</h3><p>It stands in this window. Once is enough: afterwards the phone is known.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Two qualities</h2>
+  <p>High quality is right for most songs. In our small test, Studio was only a little better and took much longer.</p>
+  <table>
+    <tr><th></th><th class="w">What listens</th><th>A song of 4 minutes, on a Mac with M1 Pro</th></tr>
+    <tr><td><b>High quality</b></td><td class="w">Mel-Band RoFormer</td><td>about 5 minutes</td></tr>
+    <tr><td><b>Studio</b></td><td class="w">Mel-Band RoFormer, BS-RoFormer and Demucs v4, compared and blended</td><td>about 27 minutes</td></tr>
+  </table>
+  <p class="under">A computer without a graphics chip takes much longer. A trace of the voice can stay in some songs. <a href="https://github.com/Sterin32Saji/owo-splitter/blob/main/docs/QUALITY.md">What we measured</a></p>
+</section>
+
+<section>
+  <h2>Good to know</h2>
+  <details><summary>Do my songs leave the computer?</summary><div>No. Everything is worked out on your computer. It goes online only to fetch the trained models, once. A song from your phone travels through your own Wi-Fi and is deleted here when the phone has the result, at the latest after 12 hours.</div></details>
+  <details><summary>Which files can I use?</summary><div>WAV, FLAC and MP3 dropped on the window, up to half an hour each. The results are WAV files.</div></details>
+  <details><summary>What does it cost?</summary><div>Nothing. There is no advertising and no account.</div></details>
+  <details><summary>May I use the models for anything?</summary><div>The model of High quality is free to use (MIT). For two of the models in Studio it is not clear what is allowed; the app says so before it fetches them. <a href="https://github.com/Sterin32Saji/owo-splitter/blob/main/licences/MODELS.md">The details</a></div></details>
+  <details><summary>Can it use YouTube or streaming services?</summary><div>No. Use song files that you may use.</div></details>
+  <details><summary>Something does not work</summary><div>Tell us <a href="https://github.com/Sterin32Saji/owo-splitter/issues">on GitHub</a>, with your system and what happened. Windows and Linux are new and have had little testing.</div></details>
+</section>
+</main>
+<footer><a href="https://github.com/Sterin32Saji/owo-splitter/releases">All versions and checksums</a><a href="https://github.com/Sterin32Saji/owo-splitter/tree/main/licences">Licences</a><a href="https://ap-owo.sterin.dev/">AP-OWO</a></footer>
+</div>
+<script>
+// The button offers the file for this computer; on a phone it sends the page to the computer. Without this script all links still work.
+(function(){
+  var u=navigator.userAgent,$=function(i){return document.getElementById(i)},b=$('main'),w=$('word'),n=$('under');
+  var phone=/Android|iPhone|iPod/.test(u)||(/Mac/.test(u)&&navigator.maxTouchPoints>1);
+  if(phone){
+    w.textContent='Send the link to my computer';n.textContent='OWO Splitter runs on a Mac, Windows or Linux computer.';b.removeAttribute('href');b.setAttribute('role','button');b.tabIndex=0;
+    var go=function(e){e.preventDefault();var url='https://sterin32saji.github.io/owo-splitter/';
+      if(navigator.share)navigator.share({title:'OWO Splitter',url:url}).catch(function(){});
+      else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){n.textContent='The link is copied.'},function(){n.textContent=url});else n.textContent=url};
+    b.addEventListener('click',go);b.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')go(e)});return}
+  var os=/Windows/.test(u)?'windows':/Mac/.test(u)?'mac':/Linux|X11/.test(u)&&!/CrOS/.test(u)?'linux':null;if(!os)return;
+  var name={mac:'Mac',windows:'Windows',linux:'Linux'}[os];
+  b.href=$(os).href;w.textContent='Download for '+name;$(os).classList.add('mine');$('h-'+os).open=true;
+  n.innerHTML={mac:'For M1 or newer. ',windows:'For Windows 10 or newer. ',linux:'64 bit. '}[os]+'<a href="#download">Other systems and first start</a>';
+  b.addEventListener('click',function(){setTimeout(function(){$('h-'+os).scrollIntoView({block:'center'})},600)});
+})();
+</script>
+</body>
+</html>
