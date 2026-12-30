@@ -2,3 +2,4 @@
 build/
 *.gguf
 *.wav
+dist/
